@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DROWSINESS GUARDIAN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@300;400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --black:#080c10;--void:#040709;--amber:#f5a623;--red:#e8192c;
+  --green:#00d97e;--steel:#8fa3b1;--amber-dim:rgba(245,166,35,.15);
+  --red-dim:rgba(232,25,44,.15);--green-dim:rgba(0,217,126,.12);
+  --panel-bg:rgba(8,12,16,.92);--border:rgba(143,163,177,.12);
+}
+html,body{height:100%;overflow:hidden;background:var(--void);color:var(--steel);
+  font-family:'Inter',sans-serif;font-size:13px}
+
+/* ── LAYOUT ── */
+.app{display:grid;grid-template-rows:auto 1fr auto;height:100vh;
+  background:var(--black);border:1px solid var(--border)}
+.header{display:flex;align-items:center;justify-content:space-between;
+  padding:10px 20px;border-bottom:1px solid var(--border);
+  background:rgba(4,7,9,.6);backdrop-filter:blur(12px);z-index:10}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-icon{width:32px;height:32px;position:relative}
+.logo-icon svg{width:100%;height:100%}
+.logo h1{font-family:'Orbitron',sans-serif;font-weight:700;font-size:14px;
+  letter-spacing:3px;color:var(--amber);text-transform:uppercase}
+.logo .sub{font-family:'IBM Plex Mono',monospace;font-size:9px;
+  letter-spacing:2px;color:var(--steel);opacity:.6;margin-top:2px}
+.status-pill{display:flex;align-items:center;gap:8px;
+  padding:6px 14px;border-radius:20px;font-family:'IBM Plex Mono',monospace;
+  font-size:10px;letter-spacing:1px;text-transform:uppercase;
+  border:1px solid var(--border);background:rgba(0,217,126,.06)}
+.status-dot{width:7px;height:7px;border-radius:50%;background:var(--green);
+  animation:pulse-dot 2s infinite}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.3}}
+
+.main{display:grid;grid-template-columns:1fr 380px;gap:0;overflow:hidden}
+
+/* ── LEFT: CAMERA ── */
+.camera-panel{position:relative;display:flex;flex-direction:column;
+  border-right:1px solid var(--border);overflow:hidden}
+.camera-header{display:flex;align-items:center;justify-content:space-between;
+  padding:8px 16px;border-bottom:1px solid var(--border);
+  background:rgba(4,7,9,.4)}
+.camera-label{font-family:'Orbitron',sans-serif;font-size:10px;
+  letter-spacing:2px;color:var(--amber);opacity:.7}
+.camera-feed{flex:1;position:relative;background:var(--void);overflow:hidden}
+#cameraCanvas{width:100%;height:100%;display:block}
+.camera-overlay{position:absolute;inset:0;pointer-events:none}
+.cam-corner{position:absolute;width:30px;height:30px;border-color:var(--amber);
+  border-style:solid;border-width:0;opacity:.5}
+.cam-corner.tl{top:16px;left:16px;border-top-width:1px;border-left-width:1px}
+.cam-corner.tr{top:16px;right:16px;border-top-width:1px;border-right-width:1px}
+.cam-corner.bl{bottom:16px;left:16px;border-bottom-width:1px;border-left-width:1px}
+.cam-corner.br{bottom:16px;right:16px;border-bottom-width:1px;border-right-width:1px}
+.cam-fps{position:absolute;top:16px;right:24px;
+  font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--amber);opacity:.5}
+.cam-metrics{position:absolute;bottom:16px;left:16px;display:flex;gap:16px}
+.cam-metric{font-family:'IBM Plex Mono',monospace;font-size:10px;
+  color:var(--steel);opacity:.6}
+.cam-metric span{color:var(--amber)}
+
+/* Scan beam */
+.scan-beam{position:absolute;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--amber),transparent);
+  opacity:.4;animation:scan 3s ease-in-out infinite;pointer-events:none;
+  box-shadow:0 0 20px var(--amber),0 0 60px rgba(245,166,35,.15)}
+@keyframes scan{0%{top:10%}50%{top:85%}100%{top:10%}}
+
+/* Face mesh wireframe overlay */
+.face-mesh-overlay{position:absolute;inset:0;pointer-events:none}
+
+/* ── RIGHT: INSTRUMENT CLUSTER ── */
+.cluster{display:flex;flex-direction:column;background:rgba(4,7,9,.3);
+  overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--steel) transparent}
+.cluster::-webkit-scrollbar{width:4px}
+.cluster::-webkit-scrollbar-thumb{background:var(--steel);border-radius:2px}
+
+.cluster-section{padding:16px 20px;border-bottom:1px solid var(--border)}
+.cluster-title{font-family:'Orbitron',sans-serif;font-size:9px;
+  letter-spacing:3px;color:var(--steel);opacity:.4;text-transform:uppercase;
+  margin-bottom:14px}
+
+/* PERCLOS Gauge — the signature element */
+.perclos-container{display:flex;flex-direction:column;align-items:center;
+  padding:20px 0}
+.perclos-ring{position:relative;width:200px;height:200px}
+.perclos-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.perclos-ring .track{fill:none;stroke:rgba(143,163,177,.08);stroke-width:6}
+.perclos-ring .fill{fill:none;stroke:var(--green);stroke-width:6;
+  stroke-linecap:round;stroke-dasharray:502;stroke-dashoffset:502;
+  transition:stroke-dashoffset .6s ease,stroke .4s ease;
+  filter:drop-shadow(0 0 6px var(--green))}
+.perclos-ring .fill.warning{stroke:var(--amber);
+  filter:drop-shadow(0 0 8px var(--amber))}
+.perclos-ring .fill.danger{stroke:var(--red);
+  filter:drop-shadow(0 0 12px var(--red));animation:pulse-stroke .5s infinite}
+@keyframes pulse-stroke{0%,100%{opacity:1}50%{opacity:.6}}
+
+.perclos-center{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center}
+.perclos-value{font-family:'Orbitron',sans-serif;font-weight:800;
+  font-size:48px;line-height:1;color:var(--green);transition:color .4s}
+.perclos-value.warning{color:var(--amber)}
+.perclos-value.danger{color:var(--red);animation:text-pulse .5s infinite}
+@keyframes text-pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.perclos-unit{font-family:'IBM Plex Mono',monospace;font-size:10px;
+  letter-spacing:2px;color:var(--steel);opacity:.5;margin-top:4px}
+.perclos-label{font-family:'Orbitron',sans-serif;font-size:8px;
+  letter-spacing:3px;color:var(--amber);margin-top:12px;opacity:.7}
+.perclos-threshold{font-family:'IBM Plex Mono',monospace;font-size:9px;
+  color:var(--steel);opacity:.4;margin-top:4px}
+
+/* Sub gauges */
+.gauges-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gauge-card{background:rgba(8,12,16,.6);border:1px solid var(--border);
+  border-radius:8px;padding:12px;position:relative;overflow:hidden}
+.gauge-card::before{content:'';position:absolute;top:0;left:0;right:0;
+  height:2px;background:var(--amber);opacity:0;transition:opacity .3s}
+.gauge-card.active::before{opacity:1}
+.gauge-label{font-family:'IBM Plex Mono',monospace;font-size:9px;
+  letter-spacing:1px;color:var(--steel);opacity:.5;text-transform:uppercase;
+  margin-bottom:6px}
+.gauge-value{font-family:'Orbitron',sans-serif;font-weight:700;
+  font-size:22px;color:var(--amber);transition:color .3s}
+.gauge-bar{width:100%;height:3px;background:rgba(143,163,177,.1);
+  border-radius:2px;margin-top:8px;overflow:hidden}
+.gauge-bar-fill{height:100%;border-radius:2px;transition:width .6s ease;
+  background:var(--green)}
+.gauge-bar-fill.warning{background:var(--amber)}
+.gauge-bar-fill.danger{background:var(--red)}
+
+/* Signal indicators */
+.signals{display:flex;flex-direction:column;gap:8px}
+.signal-row{display:flex;align-items:center;justify-content:space-between;
+  padding:8px 12px;background:rgba(8,12,16,.4);border-radius:6px;
+  border:1px solid var(--border)}
+.signal-name{font-family:'IBM Plex Mono',monospace;font-size:10px;
+  color:var(--steel);letter-spacing:.5px}
+.signal-badge{font-family:'Orbitron',sans-serif;font-size:9px;
+  padding:2px 8px;border-radius:10px;letter-spacing:1px}
+.signal-badge.safe{color:var(--green);background:var(--green-dim);
+  border:1px solid rgba(0,217,126,.2)}
+.signal-badge.warn{color:var(--amber);background:var(--amber-dim);
+  border:1px solid rgba(245,166,35,.2)}
+.signal-badge.alert{color:var(--red);background:var(--red-dim);
+  border:1px solid rgba(232,25,44,.2)}
+
+/* ── BOTTOM: ALERT LOG + REPORT ── */
+.bottom-bar{display:grid;grid-template-columns:1fr 320px;
+  border-top:1px solid var(--border);background:rgba(4,7,9,.5);
+  max-height:140px}
+.alert-log{border-right:1px solid var(--border);padding:10px 16px;
+  overflow-y:auto;scrollbar-width:thin}
+.alert-log-title{font-family:'Orbitron',sans-serif;font-size:9px;
+  letter-spacing:3px;color:var(--steel);opacity:.4;text-transform:uppercase;
+  margin-bottom:8px}
+.log-entry{display:flex;align-items:flex-start;gap:10px;padding:4px 0;
+  font-family:'IBM Plex Mono',monospace;font-size:10px;
+  border-bottom:1px solid rgba(143,163,177,.04)}
+.log-time{color:var(--steel);opacity:.4;min-width:60px}
+.log-msg{color:var(--steel);flex:1}
+.log-msg.warn{color:var(--amber)}
+.log-msg.danger{color:var(--red)}
+
+.fatigue-report{padding:10px 16px;display:flex;flex-direction:column;gap:6px}
+.report-title{font-family:'Orbitron',sans-serif;font-size:9px;
+  letter-spacing:3px;color:var(--steel);opacity:.4;text-transform:uppercase;
+  margin-bottom:4px}
+.report-row{display:flex;justify-content:space-between;align-items:center;
+  font-family:'IBM Plex Mono',monospace;font-size:10px}
+.report-label{color:var(--steel);opacity:.5}
+.report-val{color:var(--amber);font-family:'Orbitron',sans-serif;
+  font-weight:600;font-size:12px}
+.report-val.danger{color:var(--red)}
+
+/* ── ALERT OVERLAY ── */
+.alert-overlay{position:fixed;inset:0;z-index:100;pointer-events:none;
+  opacity:0;transition:opacity .3s}
+.alert-overlay.active{opacity:1}
+.alert-border{position:absolute;inset:0;border:3px solid var(--red);
+  animation:alert-border-pulse .6s infinite}
+@keyframes alert-border-pulse{0%,100%{opacity:1;border-color:var(--red)}
+  50%{opacity:.3;border-color:rgba(232,25,44,.3)}}
+.alert-flash{position:absolute;inset:0;
+  background:radial-gradient(ellipse at center,rgba(232,25,44,.08) 0%,transparent 70%);
+  animation:alert-flash-anim .8s infinite}
+@keyframes alert-flash-anim{0%,100%{opacity:1}50%{opacity:0}}
+.alert-banner{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  font-family:'Orbitron',sans-serif;font-weight:900;font-size:28px;
+  letter-spacing:12px;color:var(--red);text-transform:uppercase;
+  text-shadow:0 0 40px var(--red),0 0 80px rgba(232,25,44,.3);
+  animation:text-pulse .5s infinite}
+
+/* ── GLOBAL ALERT STATE ── */
+.app.alert-state .header{border-bottom-color:rgba(232,25,44,.3)}
+.app.alert-state .status-pill{border-color:rgba(232,25,44,.3);
+  background:rgba(232,25,44,.08)}
+.app.alert-state .status-dot{background:var(--red);animation:pulse-dot .4s infinite}
+.app.alert-state .status-text{color:var(--red)}
+.app.alert-state .camera-label{color:var(--red)}
+.app.alert-state .scan-beam{background:linear-gradient(90deg,transparent,var(--red),transparent);
+  box-shadow:0 0 20px var(--red),0 0 60px rgba(232,25,44,.15)}
+.app.alert-state .cam-corner{border-color:var(--red)}
+
+/* ── RESPONSIVE ── */
+@media(max-width:900px){
+  .main{grid-template-columns:1fr}
+  .camera-panel{min-height:50vh}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- ALERT OVERLAY -->
+  <div class="alert-overlay" id="alertOverlay">
+    <div class="alert-border"></div>
+    <div class="alert-flash"></div>
+    <div class="alert-banner">ALERT</div>
+  </div>
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 32 32" fill="none">
+          <circle cx="16" cy="16" r="14" stroke="#f5a623" stroke-width="1.5" opacity=".3"/>
+          <circle cx="16" cy="16" r="8" stroke="#f5a623" stroke-width="1" opacity=".5"/>
+          <circle cx="16" cy="16" r="2.5" fill="#f5a623"/>
+          <line x1="16" y1="2" x2="16" y2="6" stroke="#f5a623" stroke-width="1" opacity=".4"/>
+          <line x1="16" y1="26" x2="16" y2="30" stroke="#f5a623" stroke-width="1" opacity=".4"/>
+          <line x1="2" y1="16" x2="6" y2="16" stroke="#f5a623" stroke-width="1" opacity=".4"/>
+          <line x1="26" y1="16" x2="30" y2="16" stroke="#f5a623" stroke-width="1" opacity=".4"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Drowsiness Guardian</h1>
+        <div class="sub">PERCLOS DROWSINESS DETECTION SYSTEM</div>
+      </div>
+    </div>
+    <div class="status-pill">
+      <div class="status-dot"></div>
+      <span class="status-text">SYSTEM ACTIVE</span>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <div class="main">
+    <!-- LEFT: CAMERA -->
+    <div class="camera-panel">
+      <div class="camera-header">
+        <span class="camera-label">LIVE FEED</span>
+        <span class="cam-fps" id="fpsDisplay">30 FPS</span>
+      </div>
+      <div class="camera-feed">
+        <canvas id="cameraCanvas"></canvas>
+        <div class="scan-beam" id="scanBeam"></div>
+        <div class="camera-overlay">
+          <div class="cam-corner tl"></div>
+          <div class="cam-corner tr"></div>
+          <div class="cam-corner bl"></div>
+          <div class="cam-corner br"></div>
+        </div>
+        <div class="cam-metrics">
+          <div class="cam-metric">EYE AR: <span id="camEAR">0.00</span></div>
+          <div class="cam-metric">HEAD POSE: <span id="camPose">0.0°</span></div>
+          <div class="cam-metric">FACE: <span id="camFace">DETECTED</span></div>
+        </div>
+        <!-- Face mesh wireframe overlay -->
+        <canvas class="face-mesh-overlay" id="faceMeshCanvas"></canvas>
+      </div>
+    </div>
+
+    <!-- RIGHT: INSTRUMENT CLUSTER -->
+    <div class="cluster">
+      <!-- PERCLOS Gauge -->
+      <div class="cluster-section perclos-container">
+        <div class="cluster-title">PERCLOS — Percentage of Eye Closure</div>
+        <div class="perclos-ring">
+          <svg viewBox="0 0 200 200">
+            <circle class="track" cx="100" cy="100" r="80"/>
+            <circle class="fill" id="perclosFill" cx="100" cy="100" r="80"/>
+          </svg>
+          <div class="perclos-center">
+            <div class="perclos-value" id="perclosValue">0</div>
+            <div class="perclos-unit">PERCENT</div>
+          </div>
+        </div>
+        <div class="perclos-label">PERCLOS INDEX</div>
+        <div class="perclos-threshold">THRESHOLD: 80%</div>
+      </div>
+
+      <!-- Sub Gauges -->
+      <div class="cluster-section">
+        <div class="cluster-title">SIGNAL GAUGES</div>
+        <div class="gauges-grid">
+          <div class="gauge-card" id="gaugeEAR">
+            <div class="gauge-label">EYE ASPECT RATIO</div>
+            <div class="gauge-value" id="gaugeEARVal">0.00</div>
+            <div class="gauge-bar"><div class="gauge-bar-fill" id="gaugeEARBar" style="width:0%"></div></div>
+          </div>
+          <div class="gauge-card" id="gaugeMAR">
+            <div class="gauge-label">MOUTH ASPECT RATIO</div>
+            <div class="gauge-value" id="gaugeMARVal">0.00</div>
+            <div class="gauge-bar"><div class="gauge-bar-fill" id="gaugeMARBar" style="width:0%"></div></div>
+          </div>
+          <div class="gauge-card" id="gaugeHead">
+            <div class="gauge-label">HEAD TILT</div>
+            <div class="gauge-value" id="gaugeHeadVal">0.0°</div>
+            <div class="gauge-bar"><div class="gauge-bar-fill" id="gaugeHeadBar" style="width:0%"></div></div>
+          </div>
+          <div class="gauge-card" id="gazeCard">
+            <div class="gauge-label">GAZE DIRECTION</div>
+            <div class="gauge-value" id="gazeVal">CENTER</div>
+            <div class="gauge-bar"><div class="gauge-bar-fill" id="gazeBar" style="width:50%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Signal Status -->
+      <div class="cluster-section">
+        <div class="cluster-title">SIGNAL STATUS</div>
+        <div class="signals">
+          <div class="signal-row">
+            <span class="signal-name">EYE CLOSURE</span>
+            <span class="signal-badge safe" id="sigEye">NORMAL</span>
+          </div>
+          <div class="signal-row">
+            <span class="signal-name">BLINK RATE</span>
+            <span class="signal-badge safe" id="sigBlink">NORMAL</span>
+          </div>
+          <div class="signal-row">
+            <span class="signal-name">YAWNING</span>
+            <span class="signal-badge safe" id="sigYawn">NONE</span>
+          </div>
+          <div class="signal-row">
+            <span class="signal-name">HEAD NOD</span>
+            <span class="signal-badge safe" id="sigNod">STABLE</span>
+          </div>
+          <div class="signal-row">
+            <span class="signal-name">GAZE FIXATION</span>
+            <span class="signal-badge safe" id="sigGaze">FORWARD</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fatigue Score -->
+      <div class="cluster-section">
+        <div class="cluster-title">FATIGUE SCORE</div>
+        <div style="text-align:center;padding:8px 0">
+          <div id="fatigueScore" style="font-family:'Orbitron',sans-serif;font-weight:800;font-size:36px;color:var(--green);transition:color .4s">0</div>
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--steel);opacity:.4;margin-top:2px">/ 100</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM: ALERT LOG + REPORT -->
+  <div class="bottom-bar">
+    <div class="alert-log">
+      <div class="alert-log-title">ALERT LOG</div>
+      <div id="logEntries">
+        <div class="log-entry"><span class="log-time">00:00</span><span class="log-msg">System initialized. Monitoring active.</span></div>
+      </div>
+    </div>
+    <div class="fatigue-report">
+      <div class="report-title">FATIGUE REPORT</div>
+      <div class="report-row"><span class="report-label">Session Duration</span><span class="report-val" id="rptDuration">00:00</span></div>
+      <div class="report-row"><span class="report-label">Avg PERCLOS</span><span class="report-val" id="rptAvgPerclos">0%</span></div>
+      <div class="report-row"><span class="report-label">Max PERCLOS</span><span class="report-val" id="rptMaxPerclos">0%</span></div>
+      <div class="report-row"><span class="report-label">Alert Count</span><span class="report-val" id="rptAlerts">0</span></div>
+      <div class="report-row"><span class="report-label">Microsleep Events</span><span class="report-val" id="rptMicrosleep">0</span></div>
+      <div class="report-row"><span class="report-label">Status</span><span class="report-val" id="rptStatus">ALERT</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── DROWSINESS GUARDIAN ENGINE ──
+const $ = id => document.getElementById(id);
+const app = $('app');
+
+// Audio context for alerts
+let audioCtx;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+function playAlertSound() {
+  initAudio();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+  osc.frequency.setValueAtTime(660, audioCtx.currentTime + 0.15);
+  osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.3);
+  gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+  osc.start(audioCtx.currentTime);
+  osc.stop(audioCtx.currentTime + 0.5);
+}
+function playWarnSound() {
+  initAudio();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+  gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+  osc.start(audioCtx.currentTime);
+  osc.stop(audioCtx.currentTime + 0.2);
+}
+
+// ── SIMULATION STATE ──
+const state = {
+  perclos: 0,
+  targetPerclos: 0,
+  ear: 0.3,
+  mar: 0.0,
+  headTilt: 0,
+  gazeAngle: 0,
+  fatigueScore: 0,
+  alertCount: 0,
+  microsleepCount: 0,
+  maxPerclos: 0,
+  sessionStart: Date.now(),
+  isAlert: false,
+  blinkPhase: 0,
+  yawnPhase: 0,
+  nodPhase: 0,
+  drowsyCycle: 0,
+  facePoints: [],
+  wireframeEdges: [],
+};
+
+// ── SIMULATION ENGINE ──
+// We simulate drowsiness patterns that cycle through normal -> drowsy -> alert
+function simulateDrowsiness(t) {
+  // Create realistic drowsiness waves
+  const slowWave = Math.sin(t * 0.0008) * 0.5 + 0.5;       // ~12 min cycle
+  const medWave = Math.sin(t * 0.003) * 0.5 + 0.5;         // ~3 min cycle
+  const fastWave = Math.sin(t * 0.012);                      // micro-fluctuations
+  const spike = Math.pow(Math.sin(t * 0.0015), 8);          // occasional spikes
+
+  // Base drowsiness level oscillates
+  let drowsy = slowWave * 0.6 + medWave * 0.25 + spike * 0.3;
+  drowsy = Math.max(0, Math.min(1, drowsy + fastWave * 0.05));
+
+  // PERCLOS: smooth transitions
+  state.targetPerclos = drowsy * 100;
+  state.perclos += (state.targetPerclos - state.perclos) * 0.03;
+
+  // EAR (eye aspect ratio) — inversely related to PERCLOS
+  state.ear = 0.3 - drowsy * 0.2 + Math.sin(t * 0.05) * 0.02;
+
+  // Mouth aspect ratio — yawns during drowsiness
+  state.mar = Math.max(0, Math.sin(t * 0.002 + 1.5) * 0.4 * drowsy);
+
+  // Head tilt
+  state.headTilt = drowsy * (Math.sin(t * 0.001) * 15 + 5);
+
+  // Gaze
+  state.gazeAngle = drowsy * Math.sin(t * 0.0007) * 30;
+
+  // Fatigue score
+  state.fatigueScore = Math.min(100, state.perclos * 0.7 + state.fatigueScore * 0.3);
+  if (state.perclos > 80) state.fatigueScore = Math.min(100, state.fatigueScore + 0.5);
+
+  // Blink
+  state.blinkPhase = (state.blinkPhase + 1) % 90;
+}
+
+// ── FACE MESH WIREFRAME ──
+// Generate a wireframe face mesh (skull-like when drowsy)
+function generateFaceMesh() {
+  const pts = [];
+  const cx = 0.5, cy = 0.45;
+  const w = 0.35, h = 0.45;
+
+  // Skull outline
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const rx = w * (1 + 0.05 * Math.sin(a * 3));
+    const ry = h * (1 - 0.15 * Math.abs(Math.cos(a)));
+    pts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
+  }
+
+  // Left eye orbit
+  const le = pts.length;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    pts.push([cx - 0.12 + Math.cos(a) * 0.06, cy - 0.05 + Math.sin(a) * 0.04]);
+  }
+
+  // Right eye orbit
+  const re = pts.length;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    pts.push([cx + 0.12 + Math.cos(a) * 0.06, cy - 0.05 + Math.sin(a) * 0.04]);
+  }
+
+  // Nose
+  const ns = pts.length;
+  pts.push([cx - 0.02, cy + 0.04]);
+  pts.push([cx + 0.02, cy + 0.04]);
+  pts.push([cx, cy + 0.12]);
+
+  // Mouth
+  const ms = pts.length;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI;
+    pts.push([cx + Math.cos(a) * 0.08 - 0.0, cy + 0.18 + Math.sin(a) * 0.02]);
+  }
+
+  // Brow ridges
+  const br = pts.length;
+  pts.push([cx - 0.18, cy - 0.12]);
+  pts.push([cx - 0.12, cy - 0.14]);
+  pts.push([cx - 0.06, cy - 0.12]);
+  pts.push([cx + 0.06, cy - 0.12]);
+  pts.push([cx + 0.12, cy - 0.14]);
+  pts.push([cx + 0.18, cy - 0.12]);
+
+  // Jaw line
+  const jaw = pts.length;
+  for (let i = 0; i < 8; i++) {
+    const t2 = i / 7;
+    pts.push([cx - w * 0.8 + t2 * w * 1.6, cy + h * 0.6 + Math.sin(t2 * Math.PI) * 0.05]);
+  }
+
+  // Edges
+  const edges = [];
+  // Skull outline
+  for (let i = 0; i < 24; i++) edges.push([i, (i + 1) % 24]);
+  // Left eye
+  for (let i = 0; i < 8; i++) edges.push([le + i, le + (i + 1) % 8]);
+  // Right eye
+  for (let i = 0; i < 8; i++) edges.push([re + i, re + (i + 1) % 8]);
+  // Nose
+  edges.push([ns, ns + 1]); edges.push([ns, ns + 2]);
+  // Mouth
+  for (let i = 0; i < 5; i++) edges.push([ms + i, ms + i + 1]);
+  // Brow
+  edges.push([br, br + 1]); edges.push([br + 1, br + 2]);
+  edges.push([br + 3, br + 4]); edges.push([br + 4, br + 5]);
+  // Jaw
+  for (let i = 0; i < 7; i++) edges.push([jaw + i, jaw + i + 1]);
+  // Connect skull to jaw
+  edges.push([0, jaw]);
+  edges.push([12, jaw + 7]);
+  // Eye-nose connections
+  edges.push([le + 2, ns]); edges.push([le + 6, ns]);
+  edges.push([re + 6, ns + 1]); edges.push([re + 2, ns + 1]);
+  // Brow to skull
+  edges.push([br, 22]); edges.push([br + 2, 23]);
+  edges.push([br + 3, 0]); edges.push([br + 5, 1]);
+
+  state.facePoints = pts;
+  state.wireframeEdges = edges;
+}
+
+// ── CANVAS RENDERING ──
+const camCanvas = $('cameraCanvas');
+const camCtx = camCanvas.getContext('2d');
+const meshCanvas = $('faceMeshCanvas');
+const meshCtx = meshCanvas.getContext('2d');
+
+function resizeCanvases() {
+  const feed = camCanvas.parentElement;
+  camCanvas.width = feed.clientWidth;
+  camCanvas.height = feed.clientHeight;
+  meshCanvas.width = feed.clientWidth;
+  meshCanvas.height = feed.clientHeight;
+}
+
+function drawCameraFeed(t) {
+  const w = camCanvas.width, h = camCanvas.height;
+  if (w === 0 || h === 0) return;
+
+  // Dark background with subtle gradient
+  const grad = camCtx.createRadialGradient(w * 0.5, h * 0.4, 0, w * 0.5, h * 0.4, w * 0.6);
+  grad.addColorStop(0, '#0d1117');
+  grad.addColorStop(1, '#040709');
+  camCtx.fillStyle = grad;
+  camCtx.fillRect(0, 0, w, h);
+
+  // Grid lines (cockpit feel)
+  camCtx.strokeStyle = 'rgba(143,163,177,0.03)';
+  camCtx.lineWidth = 0.5;
+  const gridSize = 40;
+  for (let x = 0; x < w; x += gridSize) {
+    camCtx.beginPath(); camCtx.moveTo(x, 0); camCtx.lineTo(x, h); camCtx.stroke();
+  }
+  for (let y = 0; y < h; y += gridSize) {
+    camCtx.beginPath(); camCtx.moveTo(0, y); camCtx.lineTo(w, y); camCtx.stroke();
+  }
+
+  // Simulated face silhouette
+  const cx = w * 0.5, cy = h * 0.42;
+  const faceW = w * 0.28, faceH = h * 0.35;
+  const tilt = state.headTilt * 0.02;
+
+  camCtx.save();
+  camCtx.translate(cx, cy);
+  camCtx.rotate(tilt);
+
+  // Face shadow
+  const faceGrad = camCtx.createRadialGradient(0, 0, 0, 0, 0, faceW);
+  faceGrad.addColorStop(0, 'rgba(143,163,177,0.08)');
+  faceGrad.addColorStop(0.7, 'rgba(143,163,177,0.03)');
+  faceGrad.addColorStop(1, 'transparent');
+  camCtx.fillStyle = faceGrad;
+  camCtx.beginPath();
+  camCtx.ellipse(0, 0, faceW, faceH, 0, 0, Math.PI * 2);
+  camCtx.fill();
+
+  // Eye areas (glow when closing)
+  const eyeY = -faceH * 0.12;
+  const eyeSpacing = faceW * 0.38;
+  const eyeW = faceW * 0.22;
+  const eyeH = faceH * 0.08;
+  const blinkOpenness = state.blinkPhase < 5 ? state.blinkPhase / 5 : 1;
+  const eyeOpen = blinkOpenness * (1 - state.perclos / 150);
+
+  [-1, 1].forEach(side => {
+    const ex = side * eyeSpacing;
+    const currentEyeH = eyeH * Math.max(0.05, eyeOpen);
+
+    // Eye glow
+    const eyeColor = state.perclos > 60 ? `rgba(245,166,35,${0.15 + state.perclos / 400})` :
+                     `rgba(143,163,177,${0.08 + (1 - eyeOpen) * 0.1})`;
+    camCtx.fillStyle = eyeColor;
+    camCtx.beginPath();
+    camCtx.ellipse(ex, eyeY, eyeW, currentEyeH, 0, 0, Math.PI * 2);
+    camCtx.fill();
+
+    // Pupil
+    if (eyeOpen > 0.1) {
+      camCtx.fillStyle = `rgba(245,166,35,${0.4 * eyeOpen})`;
+      camCtx.beginPath();
+      camCtx.arc(ex, eyeY, 3, 0, Math.PI * 2);
+      camCtx.fill();
+    }
+  });
+
+  // Nose line
+  camCtx.strokeStyle = 'rgba(143,163,177,0.06)';
+  camCtx.lineWidth = 1;
+  camCtx.beginPath();
+  camCtx.moveTo(0, -faceH * 0.05);
+  camCtx.lineTo(0, faceH * 0.15);
+  camCtx.stroke();
+
+  // Mouth
+  const mouthY = faceH * 0.22;
+  const mouthOpen = state.mar * 30;
+  camCtx.strokeStyle = 'rgba(143,163,177,0.06)';
+  camCtx.beginPath();
+  camCtx.ellipse(0, mouthY, faceW * 0.15, faceH * 0.03 + mouthOpen, 0, 0, Math.PI * 2);
+  camCtx.stroke();
+
+  camCtx.restore();
+
+  // Noise overlay
+  const imageData = camCtx.getImageData(0, 0, w, h);
+  const data = imageData.data;
+  for (let i = 0; i < data.length; i += 16) {
+    const noise = (Math.random() - 0.5) * 6;
+    data[i] += noise; data[i + 1] += noise; data[i + 2] += noise;
+  }
+  camCtx.putImageData(imageData, 0, 0);
+
+  // Crosshair at center
+  camCtx.strokeStyle = 'rgba(245,166,35,0.12)';
+  camCtx.lineWidth = 0.5;
+  const ch = 20;
+  camCtx.beginPath();
+  camCtx.moveTo(cx - ch, cy); camCtx.lineTo(cx + ch, cy);
+  camCtx.moveTo(cx, cy - ch); camCtx.lineTo(cx, cy + ch);
+  camCtx.stroke();
+}
+
+function drawFaceMesh(t) {
+  const w = meshCanvas.width, h = meshCanvas.height;
+  if (w === 0 || h === 0) return;
+  meshCtx.clearRect(0, 0, w, h);
+
+  const drowsy = state.perclos / 100;
+  const cx = w * 0.5, cy = h * 0.42;
+  const scale = Math.min(w, h) * 0.8;
+  const tilt = state.headTilt * 0.02;
+
+  meshCtx.save();
+  meshCtx.translate(cx, cy);
+  meshCtx.rotate(tilt);
+
+  // Color: amber when drowsy, steel when alert
+  const r = Math.round(143 + (245 - 143) * drowsy);
+  const g = Math.round(163 + (166 - 163) * drowsy);
+  const b = Math.round(177 + (35 - 177) * drowsy);
+  const baseAlpha = 0.12 + drowsy * 0.3;
+  const glowAlpha = 0.05 + drowsy * 0.15;
+
+  // Glow when drowsy
+  if (drowsy > 0.3) {
+    meshCtx.shadowColor = `rgba(${r},${g},${b},${glowAlpha})`;
+    meshCtx.shadowBlur = 15 * drowsy;
+  }
+
+  // Draw edges
+  meshCtx.strokeStyle = `rgba(${r},${g},${b},${baseAlpha})`;
+  meshCtx.lineWidth = 0.8;
+
+  state.wireframeEdges.forEach(([a, b2]) => {
+    const pa = state.facePoints[a];
+    const pb = state.facePoints[b2];
+    if (!pa || !pb) return;
+
+    // Subtle breathing animation on edges
+    const breathe = Math.sin(t * 0.002 + a * 0.1) * 0.003;
+
+    meshCtx.beginPath();
+    meshCtx.moveTo((pa[0] - 0.5 + breathe) * scale, (pa[1] - 0.5) * scale);
+    meshCtx.lineTo((pb[0] - 0.5 + breathe) * scale, (pb[1] - 0.5) * scale);
+    meshCtx.stroke();
+  });
+
+  // Draw vertices
+  meshCtx.fillStyle = `rgba(${r},${g},${b},${baseAlpha + 0.1})`;
+  state.facePoints.forEach((p, i) => {
+    const pulse = Math.sin(t * 0.003 + i * 0.2) * 0.5 + 0.5;
+    const size = 1 + pulse * drowsy * 1.5;
+    meshCtx.beginPath();
+    meshCtx.arc((p[0] - 0.5) * scale, (p[1] - 0.5) * scale, size, 0, Math.PI * 2);
+    meshCtx.fill();
+  });
+
+  meshCtx.restore();
+  meshCtx.shadowBlur = 0;
+}
+
+// ── UI UPDATES ──
+function updateGauge(id, value, max, thresholds) {
+  const pct = Math.min(100, (value / max) * 100);
+  const fill = $(id + 'Bar');
+  const val = $(id + 'Val');
+  if (!fill || !val) return;
+
+  fill.style.width = pct + '%';
+  fill.className = 'gauge-bar-fill' + (pct > thresholds[1] ? ' danger' : pct > thresholds[0] ? ' warning' : '');
+
+  const card = $(id);
+  if (card) card.classList.toggle('active', pct > thresholds[0]);
+}
+
+function updatePERCLOS(t) {
+  const val = Math.round(state.perclos);
+  const fill = $('perclosFill');
+  const display = $('perclosValue');
+  const circumference = 2 * Math.PI * 80;
+
+  fill.style.strokeDashoffset = circumference - (circumference * val / 100);
+  display.textContent = val;
+
+  // Color classes
+  const cls = val >= 80 ? 'danger' : val >= 50 ? 'warning' : '';
+  fill.className = 'fill ' + cls;
+  display.className = 'perclos-value ' + cls;
+
+  // ALERT STATE
+  if (val >= 80 && !state.isAlert) {
+    state.isAlert = true;
+    state.alertCount++;
+    app.classList.add('alert-state');
+    $('alertOverlay').classList.add('active');
+    playAlertSound();
+    addLogEntry('CRITICAL: PERCLOS exceeded 80% — DROWSINESS ALERT', 'danger');
+  } else if (val < 70 && state.isAlert) {
+    state.isAlert = false;
+    app.classList.remove('alert-state');
+    $('alertOverlay').classList.remove('active');
+    addLogEntry('PERCLOS returned below 70% — monitoring continues', 'warn');
+  }
+
+  // Warning threshold
+  if (val >= 50 && val < 80 && Math.random() < 0.005) {
+    playWarnSound();
+    addLogEntry('PERCLOS elevated at ' + val + '% — stay alert', 'warn');
+  }
+
+  // Update max
+  if (val > state.maxPerclos) state.maxPerclos = val;
+
+  // Update cam metrics
+  $('camEAR').textContent = state.ear.toFixed(2);
+  $('camPose').textContent = state.headTilt.toFixed(1) + '°';
+
+  // Sub gauges
+  updateGauge('gaugeEAR', state.ear, 0.35, [60, 80]);
+  $('gaugeEARVal').textContent = state.ear.toFixed(2);
+  updateGauge('gaugeMAR', state.mar, 0.5, [40, 70]);
+  $('gaugeMARVal').textContent = state.mar.toFixed(2);
+  updateGauge('gaugeHead', Math.abs(state.headTilt), 20, [50, 75]);
+  $('gaugeHeadVal').textContent = state.headTilt.toFixed(1) + '°';
+
+  // Gaze
+  const gazeDir = Math.abs(state.gazeAngle) < 5 ? 'CENTER' :
+                  state.gazeAngle > 0 ? 'RIGHT' : 'LEFT';
+  $('gazeVal').textContent = gazeDir;
+  const gazePct = 50 + (state.gazeAngle / 30) * 50;
+  $('gazeBar').style.width = Math.max(5, Math.min(95, gazePct)) + '%';
+
+  // Signals
+  updateSignal('sigEye', state.perclos > 60 ? 'ELEVATED' : state.perclos > 30 ? 'MILD' : 'NORMAL',
+               state.perclos > 60 ? 'alert' : state.perclos > 30 ? 'warn' : 'safe');
+  const blinkRate = 15 + Math.sin(t * 0.001) * 5 + state.perclos * 0.1;
+  updateSignal('sigBlink', blinkRate > 25 ? 'RAPID' : blinkRate > 20 ? 'ELEVATED' : 'NORMAL',
+               blinkRate > 25 ? 'alert' : blinkRate > 20 ? 'warn' : 'safe');
+  updateSignal('sigYawn', state.mar > 0.3 ? 'DETECTED' : state.mar > 0.15 ? 'MILD' : 'NONE',
+               state.mar > 0.3 ? 'alert' : state.mar > 0.15 ? 'warn' : 'safe');
+  updateSignal('sigNod', Math.abs(state.headTilt) > 12 ? 'NODDING' : Math.abs(state.headTilt) > 5 ? 'DRIFTING' : 'STABLE',
+               Math.abs(state.headTilt) > 12 ? 'alert' : Math.abs(state.headTilt) > 5 ? 'warn' : 'safe');
+  updateSignal('sigGaze', Math.abs(state.gazeAngle) > 20 ? 'AVERTED' : Math.abs(state.gazeAngle) > 10 ? 'DRIFTING' : 'FORWARD',
+               Math.abs(state.gazeAngle) > 20 ? 'alert' : Math.abs(state.gazeAngle) > 10 ? 'warn' : 'safe');
+
+  // Fatigue score
+  const fs = Math.round(state.fatigueScore);
+  $('fatigueScore').textContent = fs;
+  $('fatigueScore').style.color = fs > 70 ? 'var(--red)' : fs > 40 ? 'var(--amber)' : 'var(--green)';
+
+  // Report
+  const elapsed = Math.floor((Date.now() - state.sessionStart) / 1000);
+  const mins = Math.floor(elapsed / 60).toString().padStart(2, '0');
+  const secs = (elapsed % 60).toString().padStart(2, '0');
+  $('rptDuration').textContent = mins + ':' + secs;
+  $('rptAvgPerclos').textContent = Math.round(state.perclos) + '%';
+  $('rptMaxPerclos').textContent = state.maxPerclos + '%';
+  $('rptAlerts').textContent = state.alertCount;
+  $('rptMicrosleep').textContent = state.microsleepCount;
+  $('rptStatus').textContent = state.isAlert ? 'DROWSY' : state.perclos > 50 ? 'CAUTION' : 'ALERT';
+  $('rptStatus').className = 'report-val' + (state.isAlert ? ' danger' : '');
+}
+
+function updateSignal(id, text, level) {
+  const el = $(id);
+  el.textContent = text;
+  el.className = 'signal-badge ' + level;
+}
+
+function addLogEntry(msg, level) {
+  const elapsed = Math.floor((Date.now() - state.sessionStart) / 1000);
+  const mins = Math.floor(elapsed / 60).toString().padStart(2, '0');
+  const secs = (elapsed % 60).toString().padStart(2, '0');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = `<span class="log-time">${mins}:${secs}</span><span class="log-msg ${level || ''}">${msg}</span>`;
+  const container = $('logEntries');
+  container.appendChild(entry);
+  if (container.children.length > 30) container.removeChild(container.firstChild);
+  container.scrollTop = container.scrollHeight;
+}
+
+// ── FPS ──
+let frameCount = 0, lastFpsTime = performance.now();
+function updateFps() {
+  frameCount++;
+  const now = performance.now();
+  if (now - lastFpsTime >= 1000) {
+    $('fpsDisplay').textContent = frameCount + ' FPS';
+    frameCount = 0;
+    lastFpsTime = now;
+  }
+}
+
+// ── INIT ──
+generateFaceMesh();
+resizeCanvases();
+window.addEventListener('resize', resizeCanvases);
+
+// Microsleep detection
+setInterval(() => {
+  if (state.perclos > 85) {
+    state.microsleepCount++;
+    addLogEntry('MICROSLEEP EVENT DETECTED — eyes closed > 3 seconds', 'danger');
+  }
+}, 5000);
+
+// Main loop
+function loop(t) {
+  simulateDrowsiness(t);
+  drawCameraFeed(t);
+  drawFaceMesh(t);
+  updatePERCLOS(t);
+  updateFps();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Click to init audio
+document.addEventListener('click', () => initAudio(), { once: true });
+</script>
+</body>
+</html>
